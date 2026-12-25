@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Contacts</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        margin: 1rem;
+      }
+
+      input {
+        box-sizing: border-box;
+        font-size: 1rem;
+        padding: .75rem;
+        width: 100%;
+      }
+
+      ul {
+        list-style: none;
+        padding: 0;
+      }
+
+      li {
+        border-bottom: 1px solid #ddd;
+        padding: .75rem 0;
+      }
+
+      #contacts button {
+        background: none;
+        border: 0;
+        cursor: pointer;
+        font: inherit;
+        text-align: left;
+        width: 100%;
+      }
+
+      dt {
+        font-weight: bold;
+        margin-top: 1rem;
+      }
+
+      dd {
+        margin: .25rem 0 0 1rem;
+        overflow-wrap: anywhere;
+      }
+
+      dd ul {
+        list-style: disc;
+        margin: .25rem 0;
+        padding-left: 1.25rem;
+      }
+
+      dd li {
+        border: 0;
+        padding: .25rem 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="contact-list">
+      <label for="file">Choose contacts.json</label>
+      <input id="file" type="file" accept=".json,application/json">
+      <input id="search" type="search" placeholder="Search contacts" aria-label="Search contacts">
+      <p id="message" role="status"></p>
+      <ul id="contacts"></ul>
+    </main>
+    <section id="details" hidden>
+      <button id="back" type="button">Back to contacts</button>
+      <h1>Contact details</h1>
+      <div id="fields"></div>
+    </section>
+    <script>
+      const file = document.querySelector('#file');
+      const search = document.querySelector('#search');
+      const list = document.querySelector('#contacts');
+      const message = document.querySelector('#message');
+      const contactList = document.querySelector('#contact-list');
+      const details = document.querySelector('#details');
+      const fields = document.querySelector('#fields');
+
+      function showValue(value, container) {
+        if (Array.isArray(value)) {
+          const ul = document.createElement('ul');
+          value.forEach(entry => {
+            const li = document.createElement('li');
+            showValue(entry, li);
+            ul.append(li);
+          });
+          container.append(ul);
+        } else if (value && typeof value === 'object') {
+          const dl = document.createElement('dl');
+          Object.entries(value).forEach(([key, entry]) => {
+            if (entry == null || entry === '' || (Array.isArray(entry) && !entry.length)) return;
+            const dt = document.createElement('dt');
+            const dd = document.createElement('dd');
+            dt.textContent = key.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
+            showValue(entry, dd);
+            dl.append(dt, dd);
+          });
+          container.append(dl);
+        } else {
+          container.textContent = value;
+        }
+      }
+      document.querySelector('#back').addEventListener('click', () => {
+        details.hidden = true;
+        contactList.hidden = false;
+      });
+
+      function searchText(value) {
+        return value && typeof value === 'object' ?
+          Object.values(value).map(searchText).join(' ') :
+          String(value ?? '');
+      }
+
+      function filterContacts() {
+        list.querySelectorAll('li').forEach(contact => {
+          contact.hidden = !contact.dataset.search.includes(search.value.trim().toLowerCase());
+        });
+      }
+      search.addEventListener('input', filterContacts);
+      file.addEventListener('change', async () => {
+        if (!file.files.length) return;
+        try {
+          const data = JSON.parse(await file.files[0].text());
+          if (!Array.isArray(data.contacts) || data.contacts.some(c => !c || typeof c.name !== 'string')) throw new Error();
+          data.contacts.sort((a, b) => [a.name, a.surname || ''].join(' ').localeCompare([b.name, b.surname || ''].join(' '), 'es', {
+            sensitivity: 'base'
+          }));
+          list.replaceChildren(...data.contacts.map(contact => {
+            const item = document.createElement('li');
+            item.dataset.search = searchText(contact).toLowerCase();
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = [contact.name, contact.surname].filter(Boolean).join(' ');
+            if (contact.nicknames?.length) button.textContent += ` (${contact.nicknames.join(', ')})`;
+            button.addEventListener('click', () => {
+              fields.replaceChildren();
+              showValue(contact, fields);
+              contactList.hidden = true;
+              details.hidden = false;
+            });
+            item.append(button);
+            return item;
+          }));
+          message.textContent = '';
+          filterContacts();
+        } catch (error) {
+          list.replaceChildren();
+          message.textContent = 'Could not read the contacts file.';
+          console.error(error);
+        }
+      });
+    </script>
+  </body>
+</html>
